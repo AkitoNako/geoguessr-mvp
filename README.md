@@ -1,41 +1,37 @@
-# GeoGuessr MVP
+# GeoGuessr Free Edition
 
-Next.js (App Router) + TypeScript + Tailwind CSS + Google Maps JavaScript API（Street View & Roadmap）で構築した、5ラウンド制の GeoGuessr 風 Web アプリです。
+**APIキー不要・完全無料**で今すぐ遊べる、Next.js (App Router) + TypeScript + Tailwind CSS + Leaflet + Wikimedia Commons 製の5ラウンド制 GeoGuessr 風 Web アプリです。
 
-## 主な機能（MVP）
+## 主な機能
 
-- **1ゲーム5ラウンド制（合計500地点）**:
-  - **世界モード（通常）**: 世界300地点のJSONプリセット（`src/data/worldLocations.json`）から重複なくランダムに5地点を出題
-  - **日本国内限定モード**: 47都道府県すべてを網羅した200地点のJSONプリセット（`src/data/japanLocations.json`）から重複なく5地点を出題（解答マップも日本列島を中心に自動調整）
-- **風景ビューア & 自動フォールバック**: Google Maps Street View API（移動・回転・ズーム可能、住所・道路名ラベルは非表示）。`StreetViewService.getPanorama` で半径500m以内の最寄りパノラマを検索・座標スナップし、未対応地点の場合は自動で別地点を引き直します。
-- **解答用マップ**: Google Maps JavaScript API（標準ロードマップ・日本語表示 `language: 'ja', region: 'JP'`）。ズームインで国道・県道番号や細かい地名・施設名を表示。PCは右下フローティング表示（拡大縮小可）、スマホはタップ展開のレスポンシブUI
-- **距離・スコア算出**: Haversine公式による距離（km / m）算出と、満点5,000点のスコア計算（150m以内は満点、`5000 * exp(-distanceKm / 2000)`）
-- **結果表示**: ラウンドごとの正解・推測ピンと2点間ライン表示、5ラウンド終了後の総合結果・全ラウンド軌跡マップ・「もう一度遊ぶ」リスタート機能
+- **APIキー完全不要・即プレイ**: `.env.local` の設定なしで `npm install && npm run dev` すればすぐに遊べます。
+- **トップメニュー画面**: 世界モード／日本限定モード選択カード、遊び方モーダル、`localStorage` 保存の自己ベストスコア（世界・日本別）を搭載。
+- **実在する風景＆360°パノラマ（Wikimedia Commons）**:
+  - **世界モード**: 世界各地の GPS 付き実在風景写真（`src/data/worldLocations.json`）から5地点を出題。
+  - **日本限定モード**: 47都道府県すべてを網羅した200地点（`src/data/japanLocations.json`）から5地点を出題。
+  - 画像読み込み失敗時は自動で別地点を引き直すフォールバック付き。
+- **クラシック GeoGuessr 風プレイ画面**:
+  - 上部スリムヘッダー（`Menu` / `Help` / `Restart`）
+  - 全面ビューア（左上の視点操作＆ズームコントロール、ドラッグ＆ホイール対応）
+  - 右上の白枠解答マップパネル（拡大縮小、折りたたみトグル `▲`、`Make guess` ボタン・スペースキー確定、`Last round points` / `Total points` / `Round: X/5` 表示）
+- **詳細な無料地図（Leaflet）**:
+  - 日本限定モードは **国土地理院 標準地図タイル** をデフォルト採用（OpenStreetMap との切替ボタン付き）
+  - 世界モードは **OpenStreetMap 標準タイル** を採用
+  - 結果画面は推測ピン・正解旗アイコン・破線を自動ズーム表示
 
 ## セットアップ
 
-1. 依存パッケージをインストールします。
-
 ```bash
 npm install
-```
-
-2. `.env.example` をコピーして `.env.local` を作成し、Google Maps API キーを設定します（`.env.local` は `.gitignore` 対象です）。
-
-```bash
-cp .env.example .env.local
-```
-
-```env
-NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=your_api_key_here
-```
-
-> Google Cloud Console で **Maps JavaScript API** を有効にし、HTTP リファラー制限と API 制限を設定してください。
-
-3. 開発サーバーを起動します。
-
-```bash
 npm run dev
 ```
 
-ブラウザで `http://localhost:3000` を開きます。
+ブラウザで `http://localhost:3000` を開くだけでそのまま遊べます。
+
+## 地点データの再収集（任意）
+
+Wikimedia Commons API から実在する GPS 付き写真データを再収集する場合は以下を実行します：
+
+```bash
+node scripts/fetch-wikimedia-locations.mjs
+```

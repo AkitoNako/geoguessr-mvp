@@ -1,17 +1,19 @@
 "use client";
 
-import { Fragment, useMemo, useState } from "react";
-import { Map } from "@vis.gl/react-google-maps";
-import { Award, RotateCcw, Trophy } from "lucide-react";
-import GoogleMapPolyline from "@/components/GoogleMapPolyline";
-import MapBoundsFitter from "@/components/MapBoundsFitter";
-import MapPinMarker from "@/components/MapPinMarker";
+import { useEffect, useRef, useState } from "react";
+import L from "leaflet";
+import { Award, Flag, Home, Layers, RotateCcw, Sparkles, Trophy } from "lucide-react";
 import { formatDistance } from "@/lib/geo";
+import {
+  createFlagPinIcon,
+  createGuessPinIcon,
+  TILE_LAYERS,
+} from "@/lib/leafletConfig";
 import {
   MAX_SCORE_PER_ROUND,
   MAX_TOTAL_SCORE,
   type GameMode,
-  type LatLng,
+  type MapTileStyle,
   type RoundResult,
 } from "@/types/game";
 
@@ -19,7 +21,10 @@ interface FinalResultViewProps {
   mode: GameMode;
   results: RoundResult[];
   totalScore: number;
+  bestScore: number;
+  isNewRecord: boolean;
   onRestart: () => void;
+  onMenu: () => void;
 }
 
 function getRankLabel(totalScore: number): { label: string; color: string } {
@@ -28,49 +33,132 @@ function getRankLabel(totalScore: number): { label: string; color: string } {
   if (ratio >= 0.75) return { label: "A ランク（世界トラベラー）", color: "text-emerald-300" };
   if (ratio >= 0.55) return { label: "B ランク（地理探検家）", color: "text-sky-300" };
   if (ratio >= 0.35) return { label: "C ランク（見習い旅人）", color: "text-indigo-300" };
-  return { label: "D ランク（まずは世界地図から！）", color: "text-slate-300" };
+  return { label: "D ランク（まずは地図から！）", color: "text-slate-300" };
 }
 
 export default function FinalResultView({
   mode,
   results,
   totalScore,
+  bestScore,
+  isNewRecord,
   onRestart,
+  onMenu,
 }: FinalResultViewProps) {
+  const [tileStyle, setTileStyle] = useState<MapTileStyle>(
+    mode === "japan" ? "gsi" : "osm"
+  );
   const [selectedRound, setSelectedRound] = useState<number | null>(null);
-  const [focusTrigger, setFocusTrigger] = useState(0);
 
-  const focusPoints = useMemo<LatLng[]>(() => {
-    if (selectedRound !== null) {
-      const target = results.find((r) => r.roundNumber === selectedRound);
-      if (target) {
-        return [
-          { lat: target.location.lat, lng: target.location.lng },
-          target.guess,
-        ];
-      }
+  const mapContainerRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<L.Map | null>(null);
+  const tileLayerRef = useRef<L.TileLayer | null>(null);
+
+  useEffect(() => {
+    const container = mapContainerRef.current;
+    if (!container || results.length === 0) return;
+
+    const map = L.map(container, {
+      center: mode === "japan" ? [36.5, 138.0] : [20, 0],
+      zoom: mode === "japan" ? 5 : 2,
+      minZoom: 1,
+      maxZoom: 18,
+      worldCopyJump: true,
+      scrollWheelZoom: true,
+    });
+
+    const allPoints: L.LatLngExpression[] = [];
+
+    results.forEach((r) => {
+      const actual: L.LatLngExpression = [r.location.lat, r.location.lng];
+      const guess: L.LatLngExpression = [r.guess.lat, r.guess.lng];
+      allPoints.push(actual, guess);
+
+      L.marker(actual, {
+        icon: createFlagPinIcon(`${r.roundNumber}`),
+      })
+        .addTo(map)
+        .bindPopup(
+          `<strong>Round ${r.roundNumber} 正解</strong><br/>${r.location.name}（${r.location.country}）`
+        );
+
+      L.marker(guess, {
+        icon: createGuessPinIcon(`${r.roundNumber}`),
+      })
+        .addTo(map)
+        .bindPopup(
+          `<strong>Round ${r.roundNumber} 推測</strong><br/>誤差: ${formatDistance(r.distanceKm)} / ${r.score.toLocaleString()} pts`
+        );
+
+      L.polyline([guess, actual], {
+        color: "#ef4444",
+        weight: 2.5,
+        dashArray: "6, 6",
+        opacity: 0.85,
+      }).addTo(map);
+    });
+
+    if (allPoints.length > 0) {
+      map.fitBounds(L.latLngBounds(allPoints), {
+        padding: [40, 40],
+        maxZoom: 10,
+      });
     }
-    return results.flatMap((r) => [
-      { lat: r.location.lat, lng: r.location.lng },
-      r.guess,
-    ]);
-  }, [results, selectedRound]);
+
+    mapRef.current = map;
+
+    const resizeObserver = new ResizeObserver(() => {
+      map.invalidateSize({ animate: false });
+    });
+    resizeObserver.observe(container);
+
+    return () => {
+      resizeObserver.disconnect();
+      map.remove();
+      mapRef.current = null;
+      tileLayerRef.current = null;
+    };
+  }, [results, mode]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    if (tileLayerRef.current) {
+      tileLayerRef.current.remove();
+    }
+
+    const cfg = TILE_LAYERS[tileStyle];
+    tileLayerRef.current = L.tileLayer(cfg.url, {
+      attribution: cfg.attribution,
+      maxZoom: cfg.maxZoom,
+    }).addTo(map);
+  }, [tileStyle]);
 
   const handleFocusRound = (result: RoundResult) => {
     setSelectedRound(result.roundNumber);
-    setFocusTrigger((prev) => prev + 1);
+    const map = mapRef.current;
+    if (!map) return;
+
+    const bounds = L.latLngBounds([
+      [result.location.lat, result.location.lng],
+      [result.guess.lat, result.guess.lng],
+    ]);
+    map.fitBounds(bounds, {
+      padding: [56, 56],
+      maxZoom: 12,
+      animate: true,
+    });
   };
 
   const totalPercent = Math.round((totalScore / MAX_TOTAL_SCORE) * 100);
   const rank = getRankLabel(totalScore);
-  const defaultCenter =
-    mode === "japan" ? { lat: 36.5, lng: 138.0 } : { lat: 20, lng: 0 };
 
   return (
-    <div className="flex h-full w-full flex-col overflow-y-auto bg-slate-950 px-4 pt-20 pb-8 sm:px-6">
+    <div className="flex h-full w-full flex-col overflow-y-auto bg-[radial-gradient(ellipse_at_top,_#1e1748_0%,_#0d0b22_60%,_#090817_100%)] px-4 py-6 sm:px-6">
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-5">
         {/* 合計スコアヘッダー */}
-        <section className="rounded-2xl border border-white/10 bg-slate-900/90 p-5 shadow-2xl sm:p-6">
+        <section className="rounded-2xl border border-white/15 bg-[#151233]/90 p-5 shadow-2xl sm:p-6">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
@@ -86,9 +174,16 @@ export default function FinalResultView({
                       : "bg-emerald-500/20 text-emerald-300",
                   ].join(" ")}
                 >
-                  {mode === "japan" ? "日本国内限定モード" : "世界モード"}
+                  {mode === "japan" ? "日本限定モード" : "世界モード"}
                 </span>
+                {isNewRecord && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/20 px-2.5 py-0.5 text-xs font-bold text-amber-300">
+                    <Sparkles className="h-3.5 w-3.5" />
+                    NEW BEST!
+                  </span>
+                )}
               </div>
+
               <div className="flex items-baseline gap-2">
                 <span className="text-3xl font-extrabold text-white sm:text-4xl">
                   {totalScore.toLocaleString()}
@@ -96,7 +191,11 @@ export default function FinalResultView({
                 <span className="text-sm font-medium text-slate-400">
                   / {MAX_TOTAL_SCORE.toLocaleString()} pts
                 </span>
+                <span className="ml-2 text-xs text-amber-300/90">
+                  （自己ベスト: {bestScore.toLocaleString()} pts）
+                </span>
               </div>
+
               <div
                 className={`inline-flex items-center gap-1.5 text-sm font-semibold ${rank.color}`}
               >
@@ -105,14 +204,24 @@ export default function FinalResultView({
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={onRestart}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-6 py-3.5 text-sm font-bold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400 active:scale-[0.98]"
-            >
-              <RotateCcw className="h-4 w-4" />
-              もう一度遊ぶ
-            </button>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={onMenu}
+                className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/10 px-4 py-3 text-sm font-bold text-white transition hover:bg-white/20"
+              >
+                <Home className="h-4 w-4" />
+                メニューへ
+              </button>
+              <button
+                type="button"
+                onClick={onRestart}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-6 py-3 text-sm font-bold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400 active:scale-[0.98]"
+              >
+                <RotateCcw className="h-4 w-4" />
+                もう一度遊ぶ
+              </button>
+            </div>
           </div>
 
           <div className="mt-4 h-2.5 w-full overflow-hidden rounded-full bg-slate-800">
@@ -125,69 +234,36 @@ export default function FinalResultView({
 
         {/* 地図 & ラウンド別サマリー */}
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-          {/* 全5ラウンドのサマリーマップ */}
-          <section className="overflow-hidden rounded-2xl border border-white/10 bg-slate-900 shadow-xl lg:col-span-7">
+          <section className="overflow-hidden rounded-2xl border border-white/15 bg-[#151233] shadow-xl lg:col-span-7">
             <div className="flex items-center justify-between border-b border-white/10 px-4 py-2.5 text-xs text-slate-300">
               <span className="font-semibold text-white">全ラウンドの軌跡マップ</span>
               <div className="flex items-center gap-3">
                 <span className="inline-flex items-center gap-1">
-                  <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                  <Flag className="h-3 w-3 text-emerald-400" />
                   正解
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <span className="h-2 w-2 rounded-full bg-blue-500" />
                   推測
                 </span>
+                {mode === "japan" && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setTileStyle((prev) => (prev === "gsi" ? "osm" : "gsi"))
+                    }
+                    className="inline-flex items-center gap-1 rounded border border-white/20 bg-white/10 px-2 py-0.5 text-[11px] font-semibold text-white transition hover:bg-white/20"
+                  >
+                    <Layers className="h-3 w-3 text-emerald-300" />
+                    {TILE_LAYERS[tileStyle].label}
+                  </button>
+                )}
               </div>
             </div>
-            <div className="h-[300px] w-full sm:h-[380px]">
-              <Map
-                mapId="DEMO_MAP_ID"
-                mapTypeId="roadmap"
-                internalUsageAttributionIds={["gmp_git_agentskills_v1"]}
-                defaultCenter={defaultCenter}
-                defaultZoom={mode === "japan" ? 5 : 2}
-                gestureHandling="greedy"
-                disableDefaultUI={true}
-                zoomControl={true}
-                className="h-full w-full"
-              >
-                {results.map((r) => {
-                  const actual = { lat: r.location.lat, lng: r.location.lng };
-                  return (
-                    <Fragment key={r.roundNumber}>
-                      <MapPinMarker
-                        position={actual}
-                        color="#10b981"
-                        label={`${r.roundNumber}`}
-                        title={`Round ${r.roundNumber} 正解: ${r.location.name}（${r.location.country}）`}
-                      />
-                      <MapPinMarker
-                        position={r.guess}
-                        color="#3b82f6"
-                        label={`${r.roundNumber}`}
-                        title={`Round ${r.roundNumber} 推測（誤差: ${formatDistance(r.distanceKm)}）`}
-                      />
-                      <GoogleMapPolyline
-                        from={r.guess}
-                        to={actual}
-                        weight={2.5}
-                      />
-                    </Fragment>
-                  );
-                })}
-                <MapBoundsFitter
-                  points={focusPoints}
-                  padding={48}
-                  maxZoom={selectedRound !== null ? 12 : 10}
-                  fitTrigger={focusTrigger}
-                />
-              </Map>
-            </div>
+            <div ref={mapContainerRef} className="h-[300px] w-full sm:h-[380px]" />
           </section>
 
-          {/* 各ラウンド結果一覧 */}
-          <section className="flex flex-col rounded-2xl border border-white/10 bg-slate-900/90 p-4 shadow-xl lg:col-span-5">
+          <section className="flex flex-col rounded-2xl border border-white/15 bg-[#151233]/90 p-4 shadow-xl lg:col-span-5">
             <h3 className="mb-3 text-sm font-bold text-white">
               各ラウンドの結果一覧
               <span className="ml-2 text-xs font-normal text-slate-400">
@@ -206,8 +282,8 @@ export default function FinalResultView({
                       className={[
                         "w-full rounded-xl border p-3 text-left transition",
                         isSelected
-                          ? "border-emerald-400/70 bg-emerald-500/10"
-                          : "border-white/10 bg-slate-950/60 hover:border-white/25 hover:bg-slate-800/70",
+                          ? "border-emerald-400/70 bg-emerald-500/15"
+                          : "border-white/10 bg-black/25 hover:border-white/25 hover:bg-white/10",
                       ].join(" ")}
                     >
                       <div className="flex items-center justify-between gap-2">

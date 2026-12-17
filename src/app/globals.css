@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
 
 html,
 body {
@@ -6,4 +7,14 @@ body {
   margin: 0;
   padding: 0;
   overflow: hidden;
+}
+
+.leaflet-container {
+  font-family: inherit;
+  background: #e2e8f0;
+}
+
+.custom-pin-icon {
+  background: transparent;
+  border: none;
 }

@@ -6,8 +6,10 @@ import {
   pickReplacementLocation,
 } from "@/data/locations";
 import { calculateDistanceKm, calculateScore } from "@/lib/geo";
+import { loadBestScores, saveBestScoreIfHigher } from "@/lib/storage";
 import {
   TOTAL_ROUNDS,
+  type BestScores,
   type GameMode,
   type GamePhase,
   type LatLng,
@@ -21,40 +23,48 @@ export function useGameState() {
   const [currentRoundIndex, setCurrentRoundIndex] = useState(0);
   const [guess, setGuess] = useState<LatLng | null>(null);
   const [results, setResults] = useState<RoundResult[]>([]);
-  const [phase, setPhase] = useState<GamePhase>("playing");
+  const [phase, setPhase] = useState<GamePhase>("menu");
   const [gameKey, setGameKey] = useState(0);
+  const [bestScores, setBestScores] = useState<BestScores>({
+    world: 0,
+    japan: 0,
+  });
+  const [isNewRecord, setIsNewRecord] = useState(false);
 
-  // そのゲーム内で選出・試行済みの地点IDを記録（重複・無限ループ防止）
   const usedLocationIdsRef = useRef<Set<string>>(new Set());
 
-  const startFreshGame = useCallback((targetMode: GameMode) => {
+  useEffect(() => {
+    setBestScores(loadBestScores());
+  }, []);
+
+  const startGame = useCallback((targetMode: GameMode) => {
     const picked = pickRandomLocations(TOTAL_ROUNDS, targetMode);
     usedLocationIdsRef.current = new Set(picked.map((loc) => loc.id));
+    setMode(targetMode);
     setLocations(picked);
     setCurrentRoundIndex(0);
     setGuess(null);
     setResults([]);
+    setIsNewRecord(false);
     setPhase("playing");
     setGameKey((prev) => prev + 1);
   }, []);
 
-  // Hydration mismatchを避けるためクライアント側で初期ランダム出題を行う
-  useEffect(() => {
-    startFreshGame("world");
-  }, [startFreshGame]);
+  const goToMenu = useCallback(() => {
+    setPhase("menu");
+    setGuess(null);
+  }, []);
 
   const currentLocation = locations[currentRoundIndex] ?? null;
   const currentRoundNumber = currentRoundIndex + 1;
   const latestResult = results[results.length - 1] ?? null;
+  const lastRoundScore = latestResult ? latestResult.score : 0;
 
   const totalScore = useMemo(
     () => results.reduce((sum, r) => sum + r.score, 0),
     [results]
   );
 
-  /**
-   * Street View パノラマが存在しない場合に、未使用プールから別地点を自動引き直しする
-   */
   const replaceCurrentLocation = useCallback((): boolean => {
     const replacement = pickReplacementLocation(
       mode,
@@ -69,22 +79,6 @@ export function useGameState() {
     setGuess(null);
     return true;
   }, [mode, currentRoundIndex]);
-
-  /**
-   * StreetViewService が返した実パノラマ座標に現在ラウンドの正解座標をスナップする
-   */
-  const snapCurrentLocation = useCallback(
-    (snapped: LatLng) => {
-      setLocations((prev) =>
-        prev.map((loc, idx) =>
-          idx === currentRoundIndex
-            ? { ...loc, lat: snapped.lat, lng: snapped.lng }
-            : loc
-        )
-      );
-    },
-    [currentRoundIndex]
-  );
 
   const submitGuess = useCallback(() => {
     if (!currentLocation || !guess || phase !== "playing") return;
@@ -109,6 +103,9 @@ export function useGameState() {
 
   const nextRound = useCallback(() => {
     if (currentRoundIndex + 1 >= TOTAL_ROUNDS) {
+      const saved = saveBestScoreIfHigher(mode, totalScore);
+      setBestScores(saved.scores);
+      setIsNewRecord(saved.isNewRecord);
       setPhase("final_result");
       return;
     }
@@ -116,24 +113,15 @@ export function useGameState() {
     setCurrentRoundIndex((prev) => prev + 1);
     setGuess(null);
     setPhase("playing");
-  }, [currentRoundIndex]);
+  }, [currentRoundIndex, mode, totalScore]);
 
   const restartGame = useCallback(() => {
-    startFreshGame(mode);
-  }, [mode, startFreshGame]);
-
-  const changeMode = useCallback(
-    (nextMode: GameMode) => {
-      setMode(nextMode);
-      startFreshGame(nextMode);
-    },
-    [startFreshGame]
-  );
+    startGame(mode);
+  }, [mode, startGame]);
 
   return {
-    isReady: locations.length === TOTAL_ROUNDS,
     mode,
-    changeMode,
+    setMode,
     gameKey,
     phase,
     currentRoundNumber,
@@ -143,11 +131,15 @@ export function useGameState() {
     setGuess,
     results,
     latestResult,
+    lastRoundScore,
     totalScore,
+    bestScores,
+    isNewRecord,
+    startGame,
+    goToMenu,
     submitGuess,
     nextRound,
     restartGame,
     replaceCurrentLocation,
-    snapCurrentLocation,
   };
 }
