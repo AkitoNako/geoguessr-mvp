@@ -1,44 +1,87 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useMapsLibrary } from "@vis.gl/react-google-maps";
-import { AlertTriangle, Compass, RotateCcw } from "lucide-react";
-import type { LocationItem } from "@/types/game";
+import { AlertTriangle, Compass, RefreshCw, RotateCcw } from "lucide-react";
+import type { LatLng, LocationItem } from "@/types/game";
+
+const MAX_AUTO_FALLBACK_RETRIES = 5;
 
 interface StreetViewPanoramaProps {
   location: LocationItem;
   roundNumber: number;
   hasApiKey: boolean;
+  onFallbackLocation: () => boolean;
+  onSnapLocation: (coords: LatLng) => void;
 }
 
-function StreetViewCanvas({ location }: { location: LocationItem }) {
+function StreetViewCanvas({
+  location,
+  onFallbackLocation,
+  onSnapLocation,
+}: {
+  location: LocationItem;
+  onFallbackLocation: () => boolean;
+  onSnapLocation: (coords: LatLng) => void;
+}) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const panoramaRef = useRef<google.maps.StreetViewPanorama | null>(null);
+  const retryCountRef = useRef(0);
+  const snappedPositionRef = useRef<LatLng>({
+    lat: location.lat,
+    lng: location.lng,
+  });
   const streetViewLib = useMapsLibrary("streetView");
 
-  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [status, setStatus] = useState<"loading" | "fallback" | "ready" | "error">(
+    "loading"
+  );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const loadPanorama = () => {
-    if (!streetViewLib || !containerRef.current) return;
+  const onFallbackRef = useRef(onFallbackLocation);
+  const onSnapRef = useRef(onSnapLocation);
+  const locationRef = useRef(location);
 
+  useEffect(() => {
+    onFallbackRef.current = onFallbackLocation;
+  }, [onFallbackLocation]);
+
+  useEffect(() => {
+    onSnapRef.current = onSnapLocation;
+  }, [onSnapLocation]);
+
+  useEffect(() => {
+    locationRef.current = location;
+  }, [location]);
+
+  const loadPanorama = useCallback(
+    (targetLocationId: string) => {
+      if (!streetViewLib || !containerRef.current || !targetLocationId) return;
+
+      const currentLoc = locationRef.current;
     setStatus("loading");
     setErrorMessage(null);
 
+    let cancelled = false;
     const svService = new streetViewLib.StreetViewService();
-    const target = { lat: location.lat, lng: location.lng };
+    const target = { lat: currentLoc.lat, lng: currentLoc.lng };
 
-    const mountPanorama = (panoPosition: google.maps.LatLngLiteral | google.maps.LatLng) => {
-      if (!containerRef.current) return;
+    const mountPanorama = (panoLatLng: google.maps.LatLng) => {
+      if (cancelled || !containerRef.current) return;
+
+      retryCountRef.current = 0;
+      const snapped = { lat: panoLatLng.lat(), lng: panoLatLng.lng() };
+      snappedPositionRef.current = snapped;
+      onSnapRef.current(snapped);
 
       if (!panoramaRef.current) {
         panoramaRef.current = new streetViewLib.StreetViewPanorama(
           containerRef.current,
           {
-            position: panoPosition,
+            position: panoLatLng,
             pov: {
-              heading: location.heading ?? 0,
-              pitch: location.pitch ?? 0,
+              heading: currentLoc.heading ?? 0,
+              pitch: currentLoc.pitch ?? 0,
             },
             zoom: 1,
             // 移動・回転・ズームは許可
@@ -57,10 +100,10 @@ function StreetViewCanvas({ location }: { location: LocationItem }) {
           }
         );
       } else {
-        panoramaRef.current.setPosition(panoPosition);
+        panoramaRef.current.setPosition(panoLatLng);
         panoramaRef.current.setPov({
-          heading: location.heading ?? 0,
-          pitch: location.pitch ?? 0,
+          heading: currentLoc.heading ?? 0,
+          pitch: currentLoc.pitch ?? 0,
         });
         panoramaRef.current.setZoom(1);
       }
@@ -68,6 +111,25 @@ function StreetViewCanvas({ location }: { location: LocationItem }) {
       setStatus("ready");
     };
 
+    const handleMissingPanorama = () => {
+      if (cancelled) return;
+
+      if (retryCountRef.current < MAX_AUTO_FALLBACK_RETRIES) {
+        retryCountRef.current += 1;
+        setStatus("fallback");
+        const replaced = onFallbackRef.current();
+        if (replaced) {
+          return;
+        }
+      }
+
+      setStatus("error");
+      setErrorMessage(
+        "周辺のストリートビューが見つかりませんでした。APIキーの設定（Maps JavaScript API の有効化）を確認するか、別の地点を引き直してください。"
+      );
+    };
+
+    // 1段階目: 半径150m以内の屋外パノラマを検索
     svService.getPanorama(
       {
         location: target,
@@ -76,6 +138,7 @@ function StreetViewCanvas({ location }: { location: LocationItem }) {
         source: streetViewLib.StreetViewSource.OUTDOOR,
       },
       (data, svStatus) => {
+        if (cancelled) return;
         if (
           svStatus === streetViewLib.StreetViewStatus.OK &&
           data?.location?.latLng
@@ -84,39 +147,44 @@ function StreetViewCanvas({ location }: { location: LocationItem }) {
           return;
         }
 
-        // 150mで見つからない場合は1000mまで範囲を広げて再検索
+        // 2段階目: 半径500m以内の最寄りパノラマを検索
         svService.getPanorama(
           {
             location: target,
-            radius: 1000,
+            radius: 500,
             preference: streetViewLib.StreetViewPreference.NEAREST,
           },
           (fallbackData, fallbackStatus) => {
+            if (cancelled) return;
             if (
               fallbackStatus === streetViewLib.StreetViewStatus.OK &&
               fallbackData?.location?.latLng
             ) {
               mountPanorama(fallbackData.location.latLng);
             } else {
-              setStatus("error");
-              setErrorMessage(
-                "この地点のストリートビューを読み込めませんでした。APIキーの設定（Maps JavaScript API の有効化）を確認してください。"
-              );
+              // 500m以内でも見つからなければ自動で別の地点を引き直す
+              handleMissingPanorama();
             }
           }
         );
       }
     );
-  };
+
+    return () => {
+      cancelled = true;
+    };
+  }, [streetViewLib]);
 
   useEffect(() => {
-    loadPanorama();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [streetViewLib, location.id]);
+    const cleanup = loadPanorama(location.id);
+    return () => {
+      cleanup?.();
+    };
+  }, [loadPanorama, location.id]);
 
   const handleResetPosition = () => {
     if (!panoramaRef.current) return;
-    panoramaRef.current.setPosition({ lat: location.lat, lng: location.lng });
+    panoramaRef.current.setPosition(snappedPositionRef.current);
     panoramaRef.current.setPov({
       heading: location.heading ?? 0,
       pitch: location.pitch ?? 0,
@@ -124,15 +192,24 @@ function StreetViewCanvas({ location }: { location: LocationItem }) {
     panoramaRef.current.setZoom(1);
   };
 
+  const handleManualFallback = () => {
+    retryCountRef.current = 0;
+    onFallbackRef.current();
+  };
+
   return (
     <div className="relative h-full w-full bg-slate-950">
       <div ref={containerRef} className="h-full w-full" />
 
-      {status === "loading" && (
+      {(status === "loading" || status === "fallback") && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-slate-950/80 backdrop-blur-xs">
           <div className="flex flex-col items-center gap-3 text-slate-200">
             <Compass className="h-8 w-8 animate-spin text-emerald-400" />
-            <p className="text-sm font-medium">ストリートビューを読み込み中...</p>
+            <p className="text-sm font-medium">
+              {status === "fallback"
+                ? "ストリートビュー未対応地点のため、別の地点を自動で検索中..."
+                : "ストリートビューを読み込み中..."}
+            </p>
           </div>
         </div>
       )}
@@ -145,14 +222,24 @@ function StreetViewCanvas({ location }: { location: LocationItem }) {
               ストリートビューを表示できません
             </h2>
             <p className="mb-4 text-sm text-slate-300">{errorMessage}</p>
-            <button
-              type="button"
-              onClick={loadPanorama}
-              className="inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400"
-            >
-              <RotateCcw className="h-4 w-4" />
-              再読み込み
-            </button>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => loadPanorama(location.id)}
+                className="inline-flex items-center gap-2 rounded-lg bg-slate-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-600"
+              >
+                <RotateCcw className="h-4 w-4" />
+                再読み込み
+              </button>
+              <button
+                type="button"
+                onClick={handleManualFallback}
+                className="inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400"
+              >
+                <RefreshCw className="h-4 w-4" />
+                別の地点を引く
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -176,6 +263,8 @@ export default function StreetViewPanorama({
   location,
   roundNumber,
   hasApiKey,
+  onFallbackLocation,
+  onSnapLocation,
 }: StreetViewPanoramaProps) {
   if (!hasApiKey) {
     return (
@@ -206,5 +295,11 @@ export default function StreetViewPanorama({
     );
   }
 
-  return <StreetViewCanvas location={location} />;
+  return (
+    <StreetViewCanvas
+      location={location}
+      onFallbackLocation={onFallbackLocation}
+      onSnapLocation={onSnapLocation}
+    />
+  );
 }

@@ -1,7 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { pickRandomLocations } from "@/data/locations";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  pickRandomLocations,
+  pickReplacementLocation,
+} from "@/data/locations";
 import { calculateDistanceKm, calculateScore } from "@/lib/geo";
 import {
   TOTAL_ROUNDS,
@@ -21,10 +24,24 @@ export function useGameState() {
   const [phase, setPhase] = useState<GamePhase>("playing");
   const [gameKey, setGameKey] = useState(0);
 
+  // そのゲーム内で選出・試行済みの地点IDを記録（重複・無限ループ防止）
+  const usedLocationIdsRef = useRef<Set<string>>(new Set());
+
+  const startFreshGame = useCallback((targetMode: GameMode) => {
+    const picked = pickRandomLocations(TOTAL_ROUNDS, targetMode);
+    usedLocationIdsRef.current = new Set(picked.map((loc) => loc.id));
+    setLocations(picked);
+    setCurrentRoundIndex(0);
+    setGuess(null);
+    setResults([]);
+    setPhase("playing");
+    setGameKey((prev) => prev + 1);
+  }, []);
+
   // Hydration mismatchを避けるためクライアント側で初期ランダム出題を行う
   useEffect(() => {
-    setLocations(pickRandomLocations(TOTAL_ROUNDS, "world"));
-  }, []);
+    startFreshGame("world");
+  }, [startFreshGame]);
 
   const currentLocation = locations[currentRoundIndex] ?? null;
   const currentRoundNumber = currentRoundIndex + 1;
@@ -33,6 +50,40 @@ export function useGameState() {
   const totalScore = useMemo(
     () => results.reduce((sum, r) => sum + r.score, 0),
     [results]
+  );
+
+  /**
+   * Street View パノラマが存在しない場合に、未使用プールから別地点を自動引き直しする
+   */
+  const replaceCurrentLocation = useCallback((): boolean => {
+    const replacement = pickReplacementLocation(
+      mode,
+      usedLocationIdsRef.current
+    );
+    if (!replacement) return false;
+
+    usedLocationIdsRef.current.add(replacement.id);
+    setLocations((prev) =>
+      prev.map((loc, idx) => (idx === currentRoundIndex ? replacement : loc))
+    );
+    setGuess(null);
+    return true;
+  }, [mode, currentRoundIndex]);
+
+  /**
+   * StreetViewService が返した実パノラマ座標に現在ラウンドの正解座標をスナップする
+   */
+  const snapCurrentLocation = useCallback(
+    (snapped: LatLng) => {
+      setLocations((prev) =>
+        prev.map((loc, idx) =>
+          idx === currentRoundIndex
+            ? { ...loc, lat: snapped.lat, lng: snapped.lng }
+            : loc
+        )
+      );
+    },
+    [currentRoundIndex]
   );
 
   const submitGuess = useCallback(() => {
@@ -68,23 +119,16 @@ export function useGameState() {
   }, [currentRoundIndex]);
 
   const restartGame = useCallback(() => {
-    setLocations(pickRandomLocations(TOTAL_ROUNDS, mode));
-    setCurrentRoundIndex(0);
-    setGuess(null);
-    setResults([]);
-    setPhase("playing");
-    setGameKey((prev) => prev + 1);
-  }, [mode]);
+    startFreshGame(mode);
+  }, [mode, startFreshGame]);
 
-  const changeMode = useCallback((nextMode: GameMode) => {
-    setMode(nextMode);
-    setLocations(pickRandomLocations(TOTAL_ROUNDS, nextMode));
-    setCurrentRoundIndex(0);
-    setGuess(null);
-    setResults([]);
-    setPhase("playing");
-    setGameKey((prev) => prev + 1);
-  }, []);
+  const changeMode = useCallback(
+    (nextMode: GameMode) => {
+      setMode(nextMode);
+      startFreshGame(nextMode);
+    },
+    [startFreshGame]
+  );
 
   return {
     isReady: locations.length === TOTAL_ROUNDS,
@@ -103,5 +147,7 @@ export function useGameState() {
     submitGuess,
     nextRound,
     restartGame,
+    replaceCurrentLocation,
+    snapCurrentLocation,
   };
 }
