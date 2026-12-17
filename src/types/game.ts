@@ -22,6 +22,8 @@ export interface RoundResult {
   score: number;
 }
 
+export type GameMode = "world" | "japan";
+
 export type GamePhase = "playing" | "round_result" | "final_result";
 
 export const TOTAL_ROUNDS = 5;

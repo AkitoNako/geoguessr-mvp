@@ -5,6 +5,7 @@ import { pickRandomLocations } from "@/data/locations";
 import { calculateDistanceKm, calculateScore } from "@/lib/geo";
 import {
   TOTAL_ROUNDS,
+  type GameMode,
   type GamePhase,
   type LatLng,
   type LocationItem,
@@ -12,6 +13,7 @@ import {
 } from "@/types/game";
 
 export function useGameState() {
+  const [mode, setMode] = useState<GameMode>("world");
   const [locations, setLocations] = useState<LocationItem[]>([]);
   const [currentRoundIndex, setCurrentRoundIndex] = useState(0);
   const [guess, setGuess] = useState<LatLng | null>(null);
@@ -21,7 +23,7 @@ export function useGameState() {
 
   // Hydration mismatchを避けるためクライアント側で初期ランダム出題を行う
   useEffect(() => {
-    setLocations(pickRandomLocations(TOTAL_ROUNDS));
+    setLocations(pickRandomLocations(TOTAL_ROUNDS, "world"));
   }, []);
 
   const currentLocation = locations[currentRoundIndex] ?? null;
@@ -40,7 +42,7 @@ export function useGameState() {
       { lat: currentLocation.lat, lng: currentLocation.lng },
       guess
     );
-    const score = calculateScore(distanceKm);
+    const score = calculateScore(distanceKm, mode);
 
     const roundResult: RoundResult = {
       roundNumber: currentRoundIndex + 1,
@@ -52,7 +54,7 @@ export function useGameState() {
 
     setResults((prev) => [...prev, roundResult]);
     setPhase("round_result");
-  }, [currentLocation, guess, phase, currentRoundIndex]);
+  }, [currentLocation, guess, phase, currentRoundIndex, mode]);
 
   const nextRound = useCallback(() => {
     if (currentRoundIndex + 1 >= TOTAL_ROUNDS) {
@@ -66,7 +68,17 @@ export function useGameState() {
   }, [currentRoundIndex]);
 
   const restartGame = useCallback(() => {
-    setLocations(pickRandomLocations(TOTAL_ROUNDS));
+    setLocations(pickRandomLocations(TOTAL_ROUNDS, mode));
+    setCurrentRoundIndex(0);
+    setGuess(null);
+    setResults([]);
+    setPhase("playing");
+    setGameKey((prev) => prev + 1);
+  }, [mode]);
+
+  const changeMode = useCallback((nextMode: GameMode) => {
+    setMode(nextMode);
+    setLocations(pickRandomLocations(TOTAL_ROUNDS, nextMode));
     setCurrentRoundIndex(0);
     setGuess(null);
     setResults([]);
@@ -76,6 +88,8 @@ export function useGameState() {
 
   return {
     isReady: locations.length === TOTAL_ROUNDS,
+    mode,
+    changeMode,
     gameKey,
     phase,
     currentRoundNumber,
