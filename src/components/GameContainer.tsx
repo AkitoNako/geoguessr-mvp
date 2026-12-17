@@ -21,6 +21,8 @@ const FinalResultView = dynamic(() => import("@/components/FinalResultView"), {
 export default function GameContainer() {
   const {
     isReady,
+    mode,
+    changeMode,
     gameKey,
     phase,
     currentRoundNumber,
@@ -50,6 +52,8 @@ export default function GameContainer() {
   return (
     <main className="relative h-dvh w-screen overflow-hidden bg-slate-950">
       <GameHud
+        mode={mode}
+        onChangeMode={changeMode}
         currentRound={currentRoundNumber}
         totalRounds={totalRounds}
         totalScore={totalScore}
@@ -58,12 +62,13 @@ export default function GameContainer() {
       {phase === "playing" && (
         <>
           <StreetViewPanorama
-            key={`${gameKey}-${currentLocation.id}`}
+            key={`${mode}-${gameKey}-${currentLocation.id}`}
             location={currentLocation}
             roundNumber={currentRoundNumber}
           />
           <GuessMap
-            key={`${gameKey}-${currentRoundNumber}`}
+            key={`${mode}-${gameKey}-${currentRoundNumber}`}
+            mode={mode}
             guess={guess}
             onSelectGuess={setGuess}
             onSubmitGuess={submitGuess}
@@ -77,6 +82,7 @@ export default function GameContainer() {
 
       {phase === "final_result" && (
         <FinalResultView
+          mode={mode}
           results={results}
           totalScore={totalScore}
           onRestart={restartGame}

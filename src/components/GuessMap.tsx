@@ -8,15 +8,17 @@ import {
   OSM_ATTRIBUTION,
   OSM_TILE_URL,
 } from "@/lib/leafletIcons";
-import type { LatLng } from "@/types/game";
+import type { GameMode, LatLng } from "@/types/game";
 
 interface GuessMapProps {
+  mode: GameMode;
   guess: LatLng | null;
   onSelectGuess: (coords: LatLng) => void;
   onSubmitGuess: () => void;
 }
 
 export default function GuessMap({
+  mode,
   guess,
   onSelectGuess,
   onSubmitGuess,
@@ -38,9 +40,13 @@ export default function GuessMap({
     const container = mapContainerRef.current;
     if (!container || mapRef.current) return;
 
+    const initialCenter: L.LatLngExpression =
+      mode === "japan" ? [36.5, 138.0] : [20, 10];
+    const initialZoom = mode === "japan" ? 5 : 2;
+
     const map = L.map(container, {
-      center: [20, 10],
-      zoom: 2,
+      center: initialCenter,
+      zoom: initialZoom,
       minZoom: 1,
       maxZoom: 18,
       worldCopyJump: true,
@@ -70,7 +76,7 @@ export default function GuessMap({
       mapRef.current = null;
       markerRef.current = null;
     };
-  }, []);
+  }, [mode]);
 
   // 推測ピンの更新
   useEffect(() => {

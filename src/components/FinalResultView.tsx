@@ -12,10 +12,12 @@ import {
 import {
   MAX_SCORE_PER_ROUND,
   MAX_TOTAL_SCORE,
+  type GameMode,
   type RoundResult,
 } from "@/types/game";
 
 interface FinalResultViewProps {
+  mode: GameMode;
   results: RoundResult[];
   totalScore: number;
   onRestart: () => void;
@@ -31,6 +33,7 @@ function getRankLabel(totalScore: number): { label: string; color: string } {
 }
 
 export default function FinalResultView({
+  mode,
   results,
   totalScore,
   onRestart,
@@ -134,9 +137,21 @@ export default function FinalResultView({
         <section className="rounded-2xl border border-white/10 bg-slate-900/90 p-5 shadow-2xl sm:p-6">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wider text-emerald-400 uppercase">
-                <Trophy className="h-4 w-4 text-amber-400" />
-                Game Complete
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wider text-emerald-400 uppercase">
+                  <Trophy className="h-4 w-4 text-amber-400" />
+                  Game Complete
+                </div>
+                <span
+                  className={[
+                    "rounded-full px-2.5 py-0.5 text-xs font-semibold",
+                    mode === "japan"
+                      ? "bg-rose-500/20 text-rose-300"
+                      : "bg-emerald-500/20 text-emerald-300",
+                  ].join(" ")}
+                >
+                  {mode === "japan" ? "日本国内限定モード" : "世界モード"}
+                </span>
               </div>
               <div className="flex items-baseline gap-2">
                 <span className="text-3xl font-extrabold text-white sm:text-4xl">

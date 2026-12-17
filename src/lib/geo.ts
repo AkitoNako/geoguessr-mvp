@@ -1,9 +1,10 @@
-import type { LatLng } from "@/types/game";
+import type { GameMode, LatLng } from "@/types/game";
 import { MAX_SCORE_PER_ROUND } from "@/types/game";
 
 const EARTH_RADIUS_KM = 6371;
 const PERFECT_DISTANCE_THRESHOLD_KM = 0.15; // 150m以内は5,000点満点
-const SCORE_DECAY_SCALE_KM = 2000;
+const WORLD_SCORE_DECAY_SCALE_KM = 2000;
+const JAPAN_SCORE_DECAY_SCALE_KM = 400;
 
 function toRadians(degrees: number): number {
   return (degrees * Math.PI) / 180;
@@ -33,14 +34,21 @@ export function calculateDistanceKm(pointA: LatLng, pointB: LatLng): number {
 
 /**
  * 距離（km）からスコア（0〜5,000点）を算出する
+ * 日本国内限定モードでは国土スケールに合わせた減衰係数を使用
  */
-export function calculateScore(distanceKm: number): number {
+export function calculateScore(
+  distanceKm: number,
+  mode: GameMode = "world"
+): number {
   if (distanceKm <= PERFECT_DISTANCE_THRESHOLD_KM) {
     return MAX_SCORE_PER_ROUND;
   }
 
+  const decayScaleKm =
+    mode === "japan" ? JAPAN_SCORE_DECAY_SCALE_KM : WORLD_SCORE_DECAY_SCALE_KM;
+
   const raw = Math.round(
-    MAX_SCORE_PER_ROUND * Math.exp(-distanceKm / SCORE_DECAY_SCALE_KM)
+    MAX_SCORE_PER_ROUND * Math.exp(-distanceKm / decayScaleKm)
   );
   return Math.max(0, Math.min(MAX_SCORE_PER_ROUND, raw));
 }

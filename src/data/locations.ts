@@ -1,4 +1,4 @@
-import type { LocationItem } from "@/types/game";
+import type { GameMode, LocationItem } from "@/types/game";
 
 /**
  * 世界各国のGoogle Street View対応地点プリセット（40地点）
@@ -57,10 +57,42 @@ export const PRESET_LOCATIONS: LocationItem[] = [
 ];
 
 /**
+ * 日本国内限定モード用の都道府県・有名スポット座標リスト（20地点）
+ * 北海道から沖縄まで全国をバランスよく網羅
+ */
+export const JAPAN_PRESET_LOCATIONS: LocationItem[] = [
+  { id: "jp-hokkaido-otaru", name: "小樽運河周辺", country: "北海道", region: "北海道", lat: 43.1992, lng: 141.0017, heading: 145 },
+  { id: "jp-hokkaido-hakodate", name: "函館・八幡坂付近", country: "北海道", region: "北海道", lat: 41.7634, lng: 140.7124, heading: 35 },
+  { id: "jp-aomori-hirosaki", name: "弘前公園周辺", country: "青森県", region: "東北", lat: 40.6075, lng: 140.464, heading: 270 },
+  { id: "jp-miyagi-sendai", name: "仙台・定禅寺通", country: "宮城県", region: "東北", lat: 38.2654, lng: 140.8693, heading: 90 },
+  { id: "jp-fukushima-ouchijuku", name: "大内宿周辺", country: "福島県", region: "東北", lat: 37.334, lng: 139.8608, heading: 0 },
+  { id: "jp-tokyo-asakusa", name: "浅草・雷門通り", country: "東京都", region: "関東", lat: 35.7109, lng: 139.7963, heading: 15 },
+  { id: "jp-kanagawa-yokohama", name: "横浜・みなとみらい周辺", country: "神奈川県", region: "関東", lat: 35.4545, lng: 139.6368, heading: 130 },
+  { id: "jp-niigata-bandai", name: "新潟・萬代橋付近", country: "新潟県", region: "中部", lat: 37.9173, lng: 139.0518, heading: 225 },
+  { id: "jp-ishikawa-kanazawa", name: "金沢・兼六園下周辺", country: "石川県", region: "中部", lat: 36.5646, lng: 136.6626, heading: 180 },
+  { id: "jp-nagano-matsumoto", name: "松本城周辺", country: "長野県", region: "中部", lat: 36.2381, lng: 137.9689, heading: 45 },
+  { id: "jp-shizuoka-kawaguchiko", name: "富士吉田・本町通り付近", country: "山梨県", region: "中部", lat: 35.4926, lng: 138.8041, heading: 210 },
+  { id: "jp-aichi-nagoya", name: "名古屋・栄（久屋大通）", country: "愛知県", region: "中部", lat: 35.1715, lng: 136.9084, heading: 0 },
+  { id: "jp-kyoto-arashiyama", name: "京都・嵐山（渡月橋付近）", country: "京都府", region: "近畿", lat: 35.0129, lng: 135.6777, heading: 330 },
+  { id: "jp-osaka-dotonbori", name: "大阪・御堂筋（難波付近）", country: "大阪府", region: "近畿", lat: 34.6687, lng: 135.5005, heading: 180 },
+  { id: "jp-hyogo-kobe", name: "神戸・旧居留地周辺", country: "兵庫県", region: "近畿", lat: 34.6881, lng: 135.1927, heading: 95 },
+  { id: "jp-hiroshima-peace", name: "広島・平和大通り周辺", country: "広島県", region: "中国", lat: 34.3917, lng: 132.4535, heading: 25 },
+  { id: "jp-kagawa-takamatsu", name: "高松・栗林公園前", country: "香川県", region: "四国", lat: 34.33, lng: 134.0459, heading: 270 },
+  { id: "jp-fukuoka-nakasu", name: "福岡・中洲川端周辺", country: "福岡県", region: "九州", lat: 33.5931, lng: 130.4055, heading: 150 },
+  { id: "jp-nagasaki-dejima", name: "長崎・出島周辺", country: "長崎県", region: "九州", lat: 32.7435, lng: 129.8731, heading: 60 },
+  { id: "jp-okinawa-naha", name: "那覇・国際通り", country: "沖縄県", region: "沖縄", lat: 26.2154, lng: 127.6852, heading: 60 },
+];
+
+/**
  * Fisher-Yatesシャッフルで重複なく指定件数の地点をランダム抽出する
  */
-export function pickRandomLocations(count: number): LocationItem[] {
-  const pool = [...PRESET_LOCATIONS];
+export function pickRandomLocations(
+  count: number,
+  mode: GameMode = "world"
+): LocationItem[] {
+  const source =
+    mode === "japan" ? JAPAN_PRESET_LOCATIONS : PRESET_LOCATIONS;
+  const pool = [...source];
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [pool[i], pool[j]] = [pool[j], pool[i]];
