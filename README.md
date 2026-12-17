@@ -1,6 +1,6 @@
 # GeoGuessr MVP
 
-Next.js (App Router) + TypeScript + Tailwind CSS + Leaflet (OpenStreetMap) + Google Maps Street View API で構築した、5ラウンド制の GeoGuessr 風 Web アプリです。
+Next.js (App Router) + TypeScript + Tailwind CSS + Google Maps JavaScript API（Street View & Roadmap）で構築した、5ラウンド制の GeoGuessr 風 Web アプリです。
 
 ## 主な機能（MVP）
 
@@ -8,7 +8,7 @@ Next.js (App Router) + TypeScript + Tailwind CSS + Leaflet (OpenStreetMap) + Goo
   - **世界モード（通常）**: 世界40地点のプリセットから重複なくランダムに5地点を出題
   - **日本国内限定モード**: 北海道〜沖縄の都道府県・有名スポット20地点のプリセットから重複なく5地点を出題（解答マップも日本列島を中心に自動調整）
 - **風景ビューア**: Google Maps Street View API（移動・回転・ズーム可能、住所・道路名ラベルは非表示）
-- **解答用マップ**: Leaflet + OpenStreetMap（APIキー不要）。PCは右下フローティング表示（拡大縮小可）、スマホはタップ展開のレスポンシブUI
+- **解答用マップ**: Google Maps JavaScript API（標準ロードマップ・日本語表示 `language: 'ja', region: 'JP'`）。ズームインで国道・県道番号や細かい地名・施設名を表示。PCは右下フローティング表示（拡大縮小可）、スマホはタップ展開のレスポンシブUI
 - **距離・スコア算出**: Haversine公式による距離（km / m）算出と、満点5,000点のスコア計算（150m以内は満点、`5000 * exp(-distanceKm / 2000)`）
 - **結果表示**: ラウンドごとの正解・推測ピンと2点間ライン表示、5ラウンド終了後の総合結果・全ラウンド軌跡マップ・「もう一度遊ぶ」リスタート機能
 

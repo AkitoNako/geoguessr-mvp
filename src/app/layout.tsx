@@ -4,7 +4,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "GeoGuessr MVP - 世界風景推測ゲーム",
   description:
-    "Google Street View と OpenStreetMap を使った5ラウンド制の地理推測Webアプリ",
+    "Google Street View と Google Maps を使った5ラウンド制の地理推測Webアプリ",
 };
 
 export default function RootLayout({

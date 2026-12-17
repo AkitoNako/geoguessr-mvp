@@ -1,17 +1,21 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import L from "leaflet";
-import { Map as MapIcon, Maximize2, Minimize2, MapPin, X } from "lucide-react";
+import { useState } from "react";
+import { Map, type MapMouseEvent } from "@vis.gl/react-google-maps";
 import {
-  createPinIcon,
-  OSM_ATTRIBUTION,
-  OSM_TILE_URL,
-} from "@/lib/leafletIcons";
+  AlertTriangle,
+  Map as MapIcon,
+  Maximize2,
+  Minimize2,
+  MapPin,
+  X,
+} from "lucide-react";
+import MapPinMarker from "@/components/MapPinMarker";
 import type { GameMode, LatLng } from "@/types/game";
 
 interface GuessMapProps {
   mode: GameMode;
+  hasApiKey: boolean;
   guess: LatLng | null;
   onSelectGuess: (coords: LatLng) => void;
   onSubmitGuess: () => void;
@@ -19,6 +23,7 @@ interface GuessMapProps {
 
 export default function GuessMap({
   mode,
+  hasApiKey,
   guess,
   onSelectGuess,
   onSubmitGuess,
@@ -26,87 +31,15 @@ export default function GuessMap({
   const [isExpandedDesktop, setIsExpandedDesktop] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
 
-  const mapContainerRef = useRef<HTMLDivElement | null>(null);
-  const mapRef = useRef<L.Map | null>(null);
-  const markerRef = useRef<L.Marker | null>(null);
-  const onSelectGuessRef = useRef(onSelectGuess);
+  const defaultCenter =
+    mode === "japan" ? { lat: 36.5, lng: 138.0 } : { lat: 20, lng: 10 };
+  const defaultZoom = mode === "japan" ? 5 : 2;
 
-  useEffect(() => {
-    onSelectGuessRef.current = onSelectGuess;
-  }, [onSelectGuess]);
-
-  // Leaflet マップの初期化
-  useEffect(() => {
-    const container = mapContainerRef.current;
-    if (!container || mapRef.current) return;
-
-    const initialCenter: L.LatLngExpression =
-      mode === "japan" ? [36.5, 138.0] : [20, 10];
-    const initialZoom = mode === "japan" ? 5 : 2;
-
-    const map = L.map(container, {
-      center: initialCenter,
-      zoom: initialZoom,
-      minZoom: 1,
-      maxZoom: 18,
-      worldCopyJump: true,
-      zoomControl: true,
-    });
-
-    L.tileLayer(OSM_TILE_URL, {
-      attribution: OSM_ATTRIBUTION,
-      maxZoom: 19,
-    }).addTo(map);
-
-    map.on("click", (e: L.LeafletMouseEvent) => {
-      const wrapped = e.latlng.wrap();
-      onSelectGuessRef.current({ lat: wrapped.lat, lng: wrapped.lng });
-    });
-
-    mapRef.current = map;
-
-    const resizeObserver = new ResizeObserver(() => {
-      map.invalidateSize({ animate: false });
-    });
-    resizeObserver.observe(container);
-
-    return () => {
-      resizeObserver.disconnect();
-      map.remove();
-      mapRef.current = null;
-      markerRef.current = null;
-    };
-  }, [mode]);
-
-  // 推測ピンの更新
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-
-    if (!guess) {
-      if (markerRef.current) {
-        markerRef.current.remove();
-        markerRef.current = null;
-      }
-      return;
-    }
-
-    if (!markerRef.current) {
-      markerRef.current = L.marker([guess.lat, guess.lng], {
-        icon: createPinIcon("#3b82f6"),
-      }).addTo(map);
-    } else {
-      markerRef.current.setLatLng([guess.lat, guess.lng]);
-    }
-  }, [guess]);
-
-  // モバイル開閉やデスクトップサイズ切替後にサイズ再計算
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      mapRef.current?.invalidateSize({ animate: false });
-    }, 220);
-    return () => clearTimeout(timer);
-  }, [isExpandedDesktop, isMobileOpen]);
+  const handleMapClick = (event: MapMouseEvent) => {
+    const latLng = event.detail.latLng;
+    if (!latLng) return;
+    onSelectGuess({ lat: latLng.lat, lng: latLng.lng });
+  };
 
   return (
     <>
@@ -126,11 +59,9 @@ export default function GuessMap({
       <div
         className={[
           "fixed z-30 flex flex-col overflow-hidden border border-white/15 bg-slate-900/95 shadow-2xl backdrop-blur-md transition-all duration-200",
-          // モバイル時の表示制御
           isMobileOpen
             ? "inset-x-3 bottom-3 h-[68vh] rounded-2xl"
             : "pointer-events-none invisible opacity-0 sm:pointer-events-auto sm:visible sm:opacity-100",
-          // デスクトップ時の右下配置 & 拡大サイズ
           "sm:inset-auto sm:right-5 sm:bottom-5 sm:rounded-2xl",
           isExpandedDesktop
             ? "sm:h-[480px] sm:w-[620px] lg:h-[520px] lg:w-[700px]"
@@ -144,7 +75,6 @@ export default function GuessMap({
             <span>地図をクリックして推測ピンを配置</span>
           </div>
           <div className="flex items-center gap-1">
-            {/* デスクトップ拡大/縮小トグル */}
             <button
               type="button"
               onClick={() => setIsExpandedDesktop((prev) => !prev)}
@@ -157,7 +87,6 @@ export default function GuessMap({
                 <Maximize2 className="h-4 w-4" />
               )}
             </button>
-            {/* モバイル閉じるボタン */}
             <button
               type="button"
               onClick={() => setIsMobileOpen(false)}
@@ -169,8 +98,41 @@ export default function GuessMap({
           </div>
         </div>
 
-        {/* Leaflet 地図領域 */}
-        <div ref={mapContainerRef} className="relative min-h-0 flex-1 w-full cursor-crosshair" />
+        {/* Google Maps 領域 */}
+        <div className="relative min-h-0 flex-1 w-full">
+          {hasApiKey ? (
+            <Map
+              mapId="DEMO_MAP_ID"
+              mapTypeId="roadmap"
+              internalUsageAttributionIds={["gmp_git_agentskills_v1"]}
+              defaultCenter={defaultCenter}
+              defaultZoom={defaultZoom}
+              minZoom={2}
+              gestureHandling="greedy"
+              disableDefaultUI={true}
+              zoomControl={true}
+              clickableIcons={false}
+              onClick={handleMapClick}
+              className="h-full w-full"
+            >
+              {guess && (
+                <MapPinMarker
+                  position={guess}
+                  color="#3b82f6"
+                  title="あなたの推測地点"
+                />
+              )}
+            </Map>
+          ) : (
+            <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-slate-950/90 p-4 text-center text-xs text-slate-300">
+              <AlertTriangle className="h-5 w-5 text-amber-400" />
+              <p className="font-semibold text-white">Google Maps APIキー未設定</p>
+              <p className="text-slate-400">
+                .env.local に NEXT_PUBLIC_GOOGLE_MAPS_API_KEY を設定すると地図が表示されます
+              </p>
+            </div>
+          )}
+        </div>
 
         {/* Guess 確定ボタン */}
         <div className="border-t border-white/10 bg-slate-900/95 p-2.5">
