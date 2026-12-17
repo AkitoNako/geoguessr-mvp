@@ -30,6 +30,8 @@ export default function GameContainer() {
     submitGuess,
     nextRound,
     restartGame,
+    replaceCurrentLocation,
+    snapCurrentLocation,
   } = useGameState();
 
   if (!isReady || !currentLocation) {
@@ -56,10 +58,12 @@ export default function GameContainer() {
       {phase === "playing" && (
         <>
           <StreetViewPanorama
-            key={`${mode}-${gameKey}-${currentLocation.id}`}
+            key={`${mode}-${gameKey}-${currentRoundNumber}`}
             location={currentLocation}
             roundNumber={currentRoundNumber}
             hasApiKey={hasApiKey}
+            onFallbackLocation={replaceCurrentLocation}
+            onSnapLocation={snapCurrentLocation}
           />
           <GuessMap
             key={`${mode}-${gameKey}-${currentRoundNumber}`}
