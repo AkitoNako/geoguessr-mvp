@@ -1,22 +1,31 @@
 "use client";
 
-import { APIProvider } from "@vis.gl/react-google-maps";
-import { Compass } from "lucide-react";
-import FinalResultView from "@/components/FinalResultView";
-import GameHud from "@/components/GameHud";
-import GuessMap from "@/components/GuessMap";
-import RoundResultView from "@/components/RoundResultView";
-import StreetViewPanorama from "@/components/StreetViewPanorama";
+import { useState } from "react";
+import dynamic from "next/dynamic";
+import GameHeader from "@/components/GameHeader";
+import HelpModal from "@/components/HelpModal";
+import HomeMenu from "@/components/HomeMenu";
+import PhotoViewer from "@/components/PhotoViewer";
 import { useGameState } from "@/hooks/useGameState";
 
+const GuessMap = dynamic(() => import("@/components/GuessMap"), {
+  ssr: false,
+});
+
+const RoundResultView = dynamic(() => import("@/components/RoundResultView"), {
+  ssr: false,
+});
+
+const FinalResultView = dynamic(() => import("@/components/FinalResultView"), {
+  ssr: false,
+});
+
 export default function GameContainer() {
-  const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY?.trim() ?? "";
-  const hasApiKey = apiKey.length > 0;
+  const [isHelpOpen, setIsHelpOpen] = useState(false);
 
   const {
-    isReady,
     mode,
-    changeMode,
+    setMode,
     gameKey,
     phase,
     currentRoundNumber,
@@ -26,78 +35,83 @@ export default function GameContainer() {
     setGuess,
     results,
     latestResult,
+    lastRoundScore,
     totalScore,
+    bestScores,
+    isNewRecord,
+    startGame,
+    goToMenu,
     submitGuess,
     nextRound,
     restartGame,
     replaceCurrentLocation,
-    snapCurrentLocation,
   } = useGameState();
 
-  if (!isReady || !currentLocation) {
-    return (
-      <main className="flex h-dvh w-screen items-center justify-center bg-slate-950 text-slate-200">
-        <div className="flex flex-col items-center gap-3">
-          <Compass className="h-9 w-9 animate-spin text-emerald-400" />
-          <p className="text-sm font-medium">ゲームを準備しています...</p>
-        </div>
-      </main>
-    );
-  }
-
-  const content = (
-    <main className="relative h-dvh w-screen overflow-hidden bg-slate-950">
-      <GameHud
-        mode={mode}
-        onChangeMode={changeMode}
-        currentRound={currentRoundNumber}
-        totalRounds={totalRounds}
-        totalScore={totalScore}
-      />
-
-      {phase === "playing" && (
-        <>
-          <StreetViewPanorama
-            key={`${mode}-${gameKey}-${currentRoundNumber}`}
-            location={currentLocation}
-            roundNumber={currentRoundNumber}
-            hasApiKey={hasApiKey}
-            onFallbackLocation={replaceCurrentLocation}
-            onSnapLocation={snapCurrentLocation}
-          />
-          <GuessMap
-            key={`${mode}-${gameKey}-${currentRoundNumber}`}
-            mode={mode}
-            hasApiKey={hasApiKey}
-            guess={guess}
-            onSelectGuess={setGuess}
-            onSubmitGuess={submitGuess}
-          />
-        </>
-      )}
-
-      {phase === "round_result" && latestResult && (
-        <RoundResultView result={latestResult} onNext={nextRound} />
-      )}
-
-      {phase === "final_result" && (
-        <FinalResultView
-          mode={mode}
-          results={results}
-          totalScore={totalScore}
-          onRestart={restartGame}
-        />
-      )}
-    </main>
-  );
-
-  if (!hasApiKey) {
-    return content;
-  }
-
   return (
-    <APIProvider apiKey={apiKey} language="ja" region="JP">
-      {content}
-    </APIProvider>
+    <>
+      {phase === "menu" ? (
+        <HomeMenu
+          selectedMode={mode}
+          bestScores={bestScores}
+          onSelectMode={setMode}
+          onStartGame={startGame}
+          onOpenHelp={() => setIsHelpOpen(true)}
+        />
+      ) : (
+        <main className="flex h-dvh w-screen flex-col overflow-hidden bg-slate-950">
+          <GameHeader
+            mode={mode}
+            onMenu={goToMenu}
+            onHelp={() => setIsHelpOpen(true)}
+            onRestart={restartGame}
+          />
+
+          <div className="relative min-h-0 flex-1 w-full overflow-hidden">
+            {phase === "playing" && currentLocation && (
+              <>
+                <PhotoViewer
+                  key={`${mode}-${gameKey}-${currentRoundNumber}`}
+                  location={currentLocation}
+                  onFallbackLocation={replaceCurrentLocation}
+                />
+                <GuessMap
+                  key={`${mode}-${gameKey}-${currentRoundNumber}`}
+                  mode={mode}
+                  guess={guess}
+                  lastRoundScore={lastRoundScore}
+                  totalScore={totalScore}
+                  currentRound={currentRoundNumber}
+                  totalRounds={totalRounds}
+                  onSelectGuess={setGuess}
+                  onSubmitGuess={submitGuess}
+                />
+              </>
+            )}
+
+            {phase === "round_result" && latestResult && (
+              <RoundResultView
+                mode={mode}
+                result={latestResult}
+                onNext={nextRound}
+              />
+            )}
+
+            {phase === "final_result" && (
+              <FinalResultView
+                mode={mode}
+                results={results}
+                totalScore={totalScore}
+                bestScore={bestScores[mode]}
+                isNewRecord={isNewRecord}
+                onRestart={restartGame}
+                onMenu={goToMenu}
+              />
+            )}
+          </div>
+        </main>
+      )}
+
+      <HelpModal isOpen={isHelpOpen} onClose={() => setIsHelpOpen(false)} />
+    </>
   );
 }

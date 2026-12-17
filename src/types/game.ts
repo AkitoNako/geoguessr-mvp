@@ -10,8 +10,10 @@ export interface LocationItem {
   region: string;
   lat: number;
   lng: number;
-  heading?: number;
-  pitch?: number;
+  imageUrl: string;
+  commonsPageUrl?: string;
+  isPanorama?: boolean;
+  attribution?: string;
 }
 
 export interface RoundResult {
@@ -24,7 +26,14 @@ export interface RoundResult {
 
 export type GameMode = "world" | "japan";
 
-export type GamePhase = "playing" | "round_result" | "final_result";
+export type MapTileStyle = "gsi" | "osm";
+
+export type GamePhase = "menu" | "playing" | "round_result" | "final_result";
+
+export interface BestScores {
+  world: number;
+  japan: number;
+}
 
 export const TOTAL_ROUNDS = 5;
 export const MAX_SCORE_PER_ROUND = 5000;
