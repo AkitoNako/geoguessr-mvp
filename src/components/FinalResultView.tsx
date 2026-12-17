@@ -1,18 +1,17 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import L from "leaflet";
+import { Fragment, useMemo, useState } from "react";
+import { Map } from "@vis.gl/react-google-maps";
 import { Award, RotateCcw, Trophy } from "lucide-react";
+import GoogleMapPolyline from "@/components/GoogleMapPolyline";
+import MapBoundsFitter from "@/components/MapBoundsFitter";
+import MapPinMarker from "@/components/MapPinMarker";
 import { formatDistance } from "@/lib/geo";
-import {
-  createPinIcon,
-  OSM_ATTRIBUTION,
-  OSM_TILE_URL,
-} from "@/lib/leafletIcons";
 import {
   MAX_SCORE_PER_ROUND,
   MAX_TOTAL_SCORE,
   type GameMode,
+  type LatLng,
   type RoundResult,
 } from "@/types/game";
 
@@ -38,97 +37,34 @@ export default function FinalResultView({
   totalScore,
   onRestart,
 }: FinalResultViewProps) {
-  const mapContainerRef = useRef<HTMLDivElement | null>(null);
-  const mapRef = useRef<L.Map | null>(null);
   const [selectedRound, setSelectedRound] = useState<number | null>(null);
+  const [focusTrigger, setFocusTrigger] = useState(0);
 
-  useEffect(() => {
-    const container = mapContainerRef.current;
-    if (!container || results.length === 0) return;
-
-    const map = L.map(container, {
-      center: [20, 0],
-      zoom: 2,
-      minZoom: 1,
-      maxZoom: 18,
-      worldCopyJump: true,
-    });
-
-    L.tileLayer(OSM_TILE_URL, {
-      attribution: OSM_ATTRIBUTION,
-      maxZoom: 19,
-    }).addTo(map);
-
-    const allPoints: L.LatLngExpression[] = [];
-
-    results.forEach((r) => {
-      const actual: L.LatLngExpression = [r.location.lat, r.location.lng];
-      const guess: L.LatLngExpression = [r.guess.lat, r.guess.lng];
-      allPoints.push(actual, guess);
-
-      L.marker(actual, {
-        icon: createPinIcon("#10b981", `${r.roundNumber}`),
-      })
-        .addTo(map)
-        .bindPopup(
-          `<strong>Round ${r.roundNumber} 正解</strong><br/>${r.location.name}（${r.location.country}）`
-        );
-
-      L.marker(guess, {
-        icon: createPinIcon("#3b82f6", `${r.roundNumber}`),
-      })
-        .addTo(map)
-        .bindPopup(
-          `<strong>Round ${r.roundNumber} 推測</strong><br/>誤差: ${formatDistance(r.distanceKm)} / ${r.score.toLocaleString()} pts`
-        );
-
-      L.polyline([guess, actual], {
-        color: "#f59e0b",
-        weight: 2.5,
-        dashArray: "6, 6",
-        opacity: 0.85,
-      }).addTo(map);
-    });
-
-    if (allPoints.length > 0) {
-      map.fitBounds(L.latLngBounds(allPoints), {
-        padding: [40, 40],
-        maxZoom: 10,
-      });
+  const focusPoints = useMemo<LatLng[]>(() => {
+    if (selectedRound !== null) {
+      const target = results.find((r) => r.roundNumber === selectedRound);
+      if (target) {
+        return [
+          { lat: target.location.lat, lng: target.location.lng },
+          target.guess,
+        ];
+      }
     }
-
-    mapRef.current = map;
-
-    const resizeObserver = new ResizeObserver(() => {
-      map.invalidateSize({ animate: false });
-    });
-    resizeObserver.observe(container);
-
-    return () => {
-      resizeObserver.disconnect();
-      map.remove();
-      mapRef.current = null;
-    };
-  }, [results]);
+    return results.flatMap((r) => [
+      { lat: r.location.lat, lng: r.location.lng },
+      r.guess,
+    ]);
+  }, [results, selectedRound]);
 
   const handleFocusRound = (result: RoundResult) => {
     setSelectedRound(result.roundNumber);
-    const map = mapRef.current;
-    if (!map) return;
-
-    const bounds = L.latLngBounds([
-      [result.location.lat, result.location.lng],
-      [result.guess.lat, result.guess.lng],
-    ]);
-    map.fitBounds(bounds, {
-      padding: [56, 56],
-      maxZoom: 12,
-      animate: true,
-    });
+    setFocusTrigger((prev) => prev + 1);
   };
 
   const totalPercent = Math.round((totalScore / MAX_TOTAL_SCORE) * 100);
   const rank = getRankLabel(totalScore);
+  const defaultCenter =
+    mode === "japan" ? { lat: 36.5, lng: 138.0 } : { lat: 20, lng: 0 };
 
   return (
     <div className="flex h-full w-full flex-col overflow-y-auto bg-slate-950 px-4 pt-20 pb-8 sm:px-6">
@@ -161,7 +97,9 @@ export default function FinalResultView({
                   / {MAX_TOTAL_SCORE.toLocaleString()} pts
                 </span>
               </div>
-              <div className={`inline-flex items-center gap-1.5 text-sm font-semibold ${rank.color}`}>
+              <div
+                className={`inline-flex items-center gap-1.5 text-sm font-semibold ${rank.color}`}
+              >
                 <Award className="h-4 w-4" />
                 {rank.label}
               </div>
@@ -202,7 +140,50 @@ export default function FinalResultView({
                 </span>
               </div>
             </div>
-            <div ref={mapContainerRef} className="h-[300px] w-full sm:h-[380px]" />
+            <div className="h-[300px] w-full sm:h-[380px]">
+              <Map
+                mapId="DEMO_MAP_ID"
+                mapTypeId="roadmap"
+                internalUsageAttributionIds={["gmp_git_agentskills_v1"]}
+                defaultCenter={defaultCenter}
+                defaultZoom={mode === "japan" ? 5 : 2}
+                gestureHandling="greedy"
+                disableDefaultUI={true}
+                zoomControl={true}
+                className="h-full w-full"
+              >
+                {results.map((r) => {
+                  const actual = { lat: r.location.lat, lng: r.location.lng };
+                  return (
+                    <Fragment key={r.roundNumber}>
+                      <MapPinMarker
+                        position={actual}
+                        color="#10b981"
+                        label={`${r.roundNumber}`}
+                        title={`Round ${r.roundNumber} 正解: ${r.location.name}（${r.location.country}）`}
+                      />
+                      <MapPinMarker
+                        position={r.guess}
+                        color="#3b82f6"
+                        label={`${r.roundNumber}`}
+                        title={`Round ${r.roundNumber} 推測（誤差: ${formatDistance(r.distanceKm)}）`}
+                      />
+                      <GoogleMapPolyline
+                        from={r.guess}
+                        to={actual}
+                        weight={2.5}
+                      />
+                    </Fragment>
+                  );
+                })}
+                <MapBoundsFitter
+                  points={focusPoints}
+                  padding={48}
+                  maxZoom={selectedRound !== null ? 12 : 10}
+                  fitTrigger={focusTrigger}
+                />
+              </Map>
+            </div>
           </section>
 
           {/* 各ラウンド結果一覧 */}

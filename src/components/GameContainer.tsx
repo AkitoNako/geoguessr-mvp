@@ -1,24 +1,18 @@
 "use client";
 
-import dynamic from "next/dynamic";
+import { APIProvider } from "@vis.gl/react-google-maps";
 import { Compass } from "lucide-react";
+import FinalResultView from "@/components/FinalResultView";
 import GameHud from "@/components/GameHud";
+import GuessMap from "@/components/GuessMap";
+import RoundResultView from "@/components/RoundResultView";
 import StreetViewPanorama from "@/components/StreetViewPanorama";
 import { useGameState } from "@/hooks/useGameState";
 
-const GuessMap = dynamic(() => import("@/components/GuessMap"), {
-  ssr: false,
-});
-
-const RoundResultView = dynamic(() => import("@/components/RoundResultView"), {
-  ssr: false,
-});
-
-const FinalResultView = dynamic(() => import("@/components/FinalResultView"), {
-  ssr: false,
-});
-
 export default function GameContainer() {
+  const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY?.trim() ?? "";
+  const hasApiKey = apiKey.length > 0;
+
   const {
     isReady,
     mode,
@@ -49,7 +43,7 @@ export default function GameContainer() {
     );
   }
 
-  return (
+  const content = (
     <main className="relative h-dvh w-screen overflow-hidden bg-slate-950">
       <GameHud
         mode={mode}
@@ -65,10 +59,12 @@ export default function GameContainer() {
             key={`${mode}-${gameKey}-${currentLocation.id}`}
             location={currentLocation}
             roundNumber={currentRoundNumber}
+            hasApiKey={hasApiKey}
           />
           <GuessMap
             key={`${mode}-${gameKey}-${currentRoundNumber}`}
             mode={mode}
+            hasApiKey={hasApiKey}
             guess={guess}
             onSelectGuess={setGuess}
             onSubmitGuess={submitGuess}
@@ -89,5 +85,15 @@ export default function GameContainer() {
         />
       )}
     </main>
+  );
+
+  if (!hasApiKey) {
+    return content;
+  }
+
+  return (
+    <APIProvider apiKey={apiKey} language="ja" region="JP">
+      {content}
+    </APIProvider>
   );
 }

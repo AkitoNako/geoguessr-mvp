@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { APIProvider, useMapsLibrary } from "@vis.gl/react-google-maps";
+import { useMapsLibrary } from "@vis.gl/react-google-maps";
 import { AlertTriangle, Compass, RotateCcw } from "lucide-react";
 import type { LocationItem } from "@/types/game";
 
 interface StreetViewPanoramaProps {
   location: LocationItem;
   roundNumber: number;
+  hasApiKey: boolean;
 }
 
 function StreetViewCanvas({ location }: { location: LocationItem }) {
@@ -174,46 +175,36 @@ function StreetViewCanvas({ location }: { location: LocationItem }) {
 export default function StreetViewPanorama({
   location,
   roundNumber,
+  hasApiKey,
 }: StreetViewPanoramaProps) {
-  const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY?.trim() ?? "";
-
-  if (!apiKey) {
+  if (!hasApiKey) {
     return (
       <div className="relative flex h-full w-full items-center justify-center bg-gradient-to-br from-slate-900 via-slate-950 to-emerald-950/40 p-6">
         <div className="max-w-lg rounded-2xl border border-slate-700/80 bg-slate-900/90 p-6 text-slate-100 shadow-2xl backdrop-blur-md sm:p-8">
           <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-amber-400/30 bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-300">
             <AlertTriangle className="h-3.5 w-3.5" />
-            APIキー未設定（プレビューモード）
+            APIキー未設定（セットアップ案内）
           </div>
           <h2 className="mb-2 text-xl font-bold text-white">
-            Google Maps Street View APIキーを設定してください
+            Google Maps APIキーを設定してください
           </h2>
           <p className="mb-4 text-sm leading-relaxed text-slate-300">
             プロジェクト直下に{" "}
             <code className="rounded bg-slate-800 px-1.5 py-0.5 text-emerald-300">
               .env.local
             </code>{" "}
-            を作成し、以下を設定して開発サーバーを再起動すると、実際のストリートビューが表示されます。
+            を作成し、以下を設定して開発サーバーを再起動すると、ストリートビューと Google マップ（解答用地図）が表示されます。
           </p>
           <pre className="mb-4 overflow-x-auto rounded-xl border border-slate-800 bg-slate-950 p-3 text-xs text-emerald-300">
             NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=あなたのAPIキー
           </pre>
           <p className="text-xs text-slate-400">
-            ※ この状態でも、右下の世界地図にピンを立てて「Guess」ボタンを押すことで、Round{" "}
-            {roundNumber} の距離計算・スコア算出・結果表示のフローをそのまま動作確認できます。
+            現在 Round {roundNumber} の準備が完了しています。Google Cloud Console で Maps JavaScript API を有効化したキーを設定してください。
           </p>
         </div>
       </div>
     );
   }
 
-  return (
-    <APIProvider
-      apiKey={apiKey}
-      language="ja"
-      region="JP"
-    >
-      <StreetViewCanvas location={location} />
-    </APIProvider>
-  );
+  return <StreetViewCanvas location={location} />;
 }

@@ -1,14 +1,12 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import L from "leaflet";
+import { useMemo } from "react";
+import { Map } from "@vis.gl/react-google-maps";
 import { ArrowRight, Flag, MapPin, Navigation } from "lucide-react";
+import GoogleMapPolyline from "@/components/GoogleMapPolyline";
+import MapBoundsFitter from "@/components/MapBoundsFitter";
+import MapPinMarker from "@/components/MapPinMarker";
 import { formatDistance } from "@/lib/geo";
-import {
-  createPinIcon,
-  OSM_ATTRIBUTION,
-  OSM_TILE_URL,
-} from "@/lib/leafletIcons";
 import {
   MAX_SCORE_PER_ROUND,
   TOTAL_ROUNDS,
@@ -24,91 +22,48 @@ export default function RoundResultView({
   result,
   onNext,
 }: RoundResultViewProps) {
-  const mapContainerRef = useRef<HTMLDivElement | null>(null);
-  const mapRef = useRef<L.Map | null>(null);
+  const actual = useMemo(
+    () => ({ lat: result.location.lat, lng: result.location.lng }),
+    [result.location.lat, result.location.lng]
+  );
 
-  useEffect(() => {
-    const container = mapContainerRef.current;
-    if (!container) return;
-
-    const map = L.map(container, {
-      center: [20, 0],
-      zoom: 2,
-      minZoom: 1,
-      maxZoom: 18,
-      worldCopyJump: true,
-    });
-
-    L.tileLayer(OSM_TILE_URL, {
-      attribution: OSM_ATTRIBUTION,
-      maxZoom: 19,
-    }).addTo(map);
-
-    const actualLatLng: L.LatLngExpression = [
-      result.location.lat,
-      result.location.lng,
-    ];
-    const guessLatLng: L.LatLngExpression = [
-      result.guess.lat,
-      result.guess.lng,
-    ];
-
-    // 正解ピン（緑）
-    L.marker(actualLatLng, {
-      icon: createPinIcon("#10b981", "★"),
-    })
-      .addTo(map)
-      .bindPopup(
-        `<strong>正解: ${result.location.name}</strong><br/>${result.location.country}`
-      );
-
-    // 推測ピン（青）
-    L.marker(guessLatLng, {
-      icon: createPinIcon("#3b82f6"),
-    })
-      .addTo(map)
-      .bindPopup("あなたの推測地点");
-
-    // 2点間を結ぶ破線
-    L.polyline([guessLatLng, actualLatLng], {
-      color: "#f59e0b",
-      weight: 3,
-      dashArray: "8, 8",
-      opacity: 0.9,
-    }).addTo(map);
-
-    const bounds = L.latLngBounds([actualLatLng, guessLatLng]);
-    map.fitBounds(bounds, {
-      padding: [64, 64],
-      maxZoom: 13,
-      animate: true,
-    });
-
-    mapRef.current = map;
-
-    const resizeObserver = new ResizeObserver(() => {
-      map.invalidateSize({ animate: false });
-    });
-    resizeObserver.observe(container);
-
-    return () => {
-      resizeObserver.disconnect();
-      map.remove();
-      mapRef.current = null;
-    };
-  }, [result]);
+  const fitPoints = useMemo(() => [actual, result.guess], [actual, result.guess]);
 
   const scorePercent = Math.round((result.score / MAX_SCORE_PER_ROUND) * 100);
   const isLastRound = result.roundNumber >= TOTAL_ROUNDS;
 
   return (
     <div className="flex h-full w-full flex-col bg-slate-950">
-      {/* 上部: 結果マップ */}
+      {/* 上部: Google Maps 結果マップ */}
       <div className="relative min-h-0 flex-1 w-full pt-16 sm:pt-20">
-        <div ref={mapContainerRef} className="h-full w-full" />
+        <Map
+          mapId="DEMO_MAP_ID"
+          mapTypeId="roadmap"
+          internalUsageAttributionIds={["gmp_git_agentskills_v1"]}
+          defaultCenter={actual}
+          defaultZoom={4}
+          gestureHandling="greedy"
+          disableDefaultUI={true}
+          zoomControl={true}
+          className="h-full w-full"
+        >
+          <MapPinMarker
+            position={actual}
+            color="#10b981"
+            label="★"
+            title={`正解: ${result.location.name}（${result.location.country}）`}
+          />
+          <MapPinMarker
+            position={result.guess}
+            color="#3b82f6"
+            title="あなたの推測地点"
+          />
+          <GoogleMapPolyline from={result.guess} to={actual} />
+          <MapBoundsFitter points={fitPoints} padding={64} maxZoom={13} />
+        </Map>
 
         {/* 凡例バッジ */}
-        <div className="pointer-events-none absolute bottom-3 left-3 z-[400] flex flex-wrap gap-2">
+        <div className="pointer-events-none absolute bottom-3 left-3 z-10 flex flex-wrap gap-2">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-slate-900/90 px-3 py-1 text-xs font-medium text-slate-100 shadow-md backdrop-blur-md">
             <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
             正解地点
